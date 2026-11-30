@@ -81,6 +81,17 @@ def require_vehicle():
 
     # Look up the variants for the fuel the user clicked.
     variants = vehicles[(name, year, fuel)]
+    if len(variants) == 1:
+        variant = next(liter(variants))
+    else: 
+        variant = st.selectbox(
+            "Engine and transmission",
+            sorted(variants),
+            index=None,
+            key=f"variant:{name}:{year}:{fuel}",
+        )
+        if variant is None:
+            st.stop()
      # 4. Save the selected vehicle and open the next screen on Continue.
     consumption = variants[variant]
     st.write(f"Combined fuel consumption: **{consumption:g} L/100 km**")
