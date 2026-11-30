@@ -82,7 +82,7 @@ def require_vehicle():
     # Look up the variants for the fuel the user clicked.
     variants = vehicles[(name, year, fuel)]
     if len(variants) == 1:
-        variant = next(liter(variants))
+        variant = next(iter(variants))
     else: 
         variant = st.selectbox(
             "Engine and transmission",
