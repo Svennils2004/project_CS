@@ -107,4 +107,4 @@ if __name__ == "__main__":
     if st.button("Change vehicle"):
         del st.session_state["vehicle"]
         st.rerun()
-        
+
