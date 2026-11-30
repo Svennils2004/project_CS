@@ -53,7 +53,20 @@ def require_vehicle():
         "Make and model", names, index=None,
         placeholder="Search, e.g. Audi A3", accept_new_options=True,
     )
-    year = st.selectbox("Model year", years, index=None)
+     # Wait for the user to select a make and model.
+    if name is None:
+        st.stop()
+
+    # Show only the years available for that exact model.
+    years = sorted(
+        {year for model, year, _ in vehicles if model == name},
+        reverse=True,
+    )
+    if not years:
+        st.warning("We couldn't find this vehicle. Check the model, model year or fuel type")
+        st.stop()
+
+    year = st.selectbox("Model year", years, index=None, key=f"year:{name}")
     fuel = st.selectbox(
         "Fuel type", list(FUELS), index=None, format_func=FUELS.__getitem__
     )
