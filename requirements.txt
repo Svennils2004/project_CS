@@ -1,0 +1,4 @@
+streamlit
+requests
+joblib
+scikit-learn==1.9.1
