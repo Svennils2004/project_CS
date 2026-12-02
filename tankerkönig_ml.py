@@ -29,3 +29,60 @@ def price_for_stop(fuel, live_price, eta_minutes):
     departure_minute = now.hour * 60 + now.minute
     change = tree.predict([[departure_minute, live_price]])[0]
     return live_price + float(change), "Estimated at arrival"
+
+if __name__ == "__main__":
+    import requests
+
+    st.title("Tankerkönig live price and forecast test")
+
+    fuel = st.selectbox("Fuel", ["e5", "e10", "diesel"])
+    eta_minutes = st.number_input("Drive time to the station (minutes)", min_value=0, value=68)
+
+    if st.button("Fetch live price and test forecast"):
+        # Find a station with a live price near Konstanz.
+        try:
+            response = requests.get(
+                "https://creativecommons.tankerkoenig.de/json/list.php",
+                params={
+                    "lat": 47.66,
+                    "lng": 9.17,
+                    "rad": 5,
+                    "type": fuel,
+                    "sort": "dist",
+                    "apikey": st.secrets["TANKERKOENIG_API_KEY"],
+                },
+                timeout=15,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except (KeyError, FileNotFoundError):
+            st.error("Add TANKERKOENIG_API_KEY to this Streamlit test app's Secrets.")
+            st.stop()
+        except (requests.RequestException, ValueError):
+            st.error("Could not retrieve live prices from Tankerkönig.")
+            st.stop()
+
+        if not data.get("ok"):
+            st.error("Tankerkönig rejected the search. Check the API key.")
+            st.stop()
+
+        station = next(
+            (row for row in data["stations"] if (row.get("price") or 0) > 0),
+            None,
+        )
+        if station is None:
+            st.warning("No station with a live price was found for this fuel.")
+            st.stop()
+
+        # Run THE_MODEL with the live price and the ETA you entered.
+        live_price = station["price"]
+        result, label = price_for_stop(fuel, live_price, eta_minutes)
+
+        st.write(station["name"])
+        st.write(f"Live price: €{live_price:.3f}/L")
+        st.write(f"Drive time: {eta_minutes} minutes")
+        st.write(f"**{label}: €{result:.3f}/L**")
+
+        if label == "Estimated at arrival":
+            model_eta = (eta_minutes // 15) * 15
+            st.caption(f"Tree used: {fuel.upper()}, {model_eta} minutes")
