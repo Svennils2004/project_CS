@@ -1,4 +1,3 @@
 import streamlit as st
 
-st.write("Hooray, we connected everything")
-st.write("Hello guys")
+from tankerkonig_ml import price_for_stop
