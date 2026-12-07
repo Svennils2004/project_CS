@@ -142,7 +142,7 @@ def require_vehicle() -> dict:
         "Fuel type", fuel_options, index=None, horizontal=True,
         format_func=lambda fuel: PUMP_FUELS[fuel][0],
         key=f"vehicle_fuel:{requested_model}:{model_year}",
-        help="Check your owner’s manual for the required octane and E10 compatibility. The ratings CSV cannot confirm either.",
+        help="Check your owner's manual for the required octane and E10 compatibility. The ratings CSV cannot confirm either.",
     )
     if pump_fuel is None:
         st.stop()
@@ -501,7 +501,7 @@ def main():
             "Stations to check", [25, 15, 35, "All found stations"],
             help="Lower live prices are checked first with a limit. Checking all may hit the free routing quota.",
         )
-        submitted = st.form_submit_button("Find the five cheapest stops", type="primary")
+        submitted = st.form_submit_button("Find the cheapest stops", type="primary")
 
     if not submitted:
         return
@@ -583,7 +583,7 @@ def main():
         st.info("No driving route could be calculated through these stations.")
         return
 
-    stops = sorted(stops, key=lambda stop: (stop["total"], stop["distance"], stop["id"]))[:5]
+    stops = sorted(stops, key=lambda stop: (stop["total"], stop["distance"], stop["id"]))
     distance_label = "Extra driving distance" if planned else "Driving distance to station"
     st.subheader(f"Cheapest {len(stops)} stops checked")
     st.caption(f"{start_label} → {end_label}" if planned else start_label)
