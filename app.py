@@ -35,6 +35,7 @@ from datetime import datetime
 from math import asin, atan2, cos, degrees, isfinite, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 import joblib
@@ -682,7 +683,7 @@ def main():
         }
         if not planned:
             row["Round trip"] = f"{stop['charge_km']:.1f} km"
-        row["Additional driving fuel cost"] = f"€{stop['driving_cost']:.2f}"
+        row["Driving fuel cost"] = f"€{stop['driving_cost']:.2f}"
         row["Total"] = f"€{stop['total']:.2f}"
         table.append(row)
 
@@ -697,8 +698,19 @@ def main():
     else:
         st.markdown(f"[Price data: Tankerkönig](https://www.tankerkoenig.de/) · {routes_credit}")
 
+    # Both modes link to the stop ranked first by total cost.
+    latitude, longitude = stops[0]["point"]
+    directions = urlencode({
+        "api": 1,
+        "destination": f"{latitude},{longitude}",
+        "travelmode": "driving",
+    })
+    label = (
+        "Open cheapest demo stop in Google Maps"
+        if demo else "Get directions to the cheapest stop in Google Maps"
+    )
+    st.link_button(label, f"https://www.google.com/maps/dir/?{directions}")
+
 
 if __name__ == "__main__":
     main()
-
-
