@@ -1,4 +1,3 @@
-# AI assistance: OpenAI ChatGPT helped write this prediction module.
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
