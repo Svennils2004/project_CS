@@ -706,8 +706,8 @@ def main():
         "travelmode": "driving",
     })
     label = (
-        "Open cheapest demo stop in Google Maps"
-        if demo else "Get directions to the cheapest stop in Google Maps"
+        "Open cheapest stop in Google Maps"
+        if demo else "Open cheapest stop in Google Maps"
     )
     st.link_button(label, f"https://www.google.com/maps/dir/?{directions}")
 
