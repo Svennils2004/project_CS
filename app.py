@@ -682,7 +682,7 @@ def main():
         }
         if not planned:
             row["Round trip"] = f"{stop['charge_km']:.1f} km"
-        row["Driving fuel cost"] = f"€{stop['driving_cost']:.2f}"
+        row["Additional driving fuel cost"] = f"€{stop['driving_cost']:.2f}"
         row["Total"] = f"€{stop['total']:.2f}"
         table.append(row)
 
