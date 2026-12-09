@@ -1,13 +1,14 @@
 """Compare the total cost of refuelling stops in Germany.
 
-The planner looks up the selected vehicle's combined fuel consumption and
-uses one fuel grade throughout the search. It finds stations near a location
-or along a planned route and gets current prices from Tankerkönig.
+The planner uses either a database rating or a manually entered consumption
+in L/100 km. Live searches find stations and prices through Tankerkönig.
+Demo searches place fictional stops near the start or along the route and
+assign sample prices. Both modes use openrouteservice for driving distances.
 
 For arrivals from 45 minutes through 24 hours, THE_MODEL estimates the price
-change from the live price. It selects a tree for the chosen fuel and rounds
-the ETA down to a 15-minute interval for that lookup. The live price is used
-when an arrival estimate is unavailable.
+change from the starting price. It selects a tree for the chosen fuel and
+rounds the ETA down to a 15-minute interval for that lookup. The starting
+price is used when an arrival estimate is unavailable.
 
 The total combines the cost of the requested fuel with the estimated fuel
 used on the round trip or detour. The map and table rank checked stops by
@@ -22,16 +23,15 @@ Data and software sources:
 - Leaflet and OpenStreetMap contributors, map rendering and basemap:
   https://leafletjs.com/ and https://www.openstreetmap.org/copyright
 
-AI attribution: Portions of this file like the interactive map, the combination of
-different functions. translation into streamlit and technically demanding parts were created with the help of AI.
-(Python, HTML, CSS and JavaScript), December 2026
+AI attribution: Portions of this file were generated with OpenAI ChatGPT
+(Python, HTML, CSS and JavaScript), December 2026, https://chatgpt.com/.
 """
 
 import csv
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from math import asin, cos, isfinite, radians, sin, sqrt
+from math import asin, cos, degrees, isfinite, pi, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -104,6 +104,25 @@ def require_vehicle() -> dict:
         return confirmed
 
     st.subheader("Your vehicle")
+    consumption_source = st.radio(
+        "Fuel consumption", ["Look up my vehicle", "Enter consumption manually"], horizontal=True,
+    )
+    if consumption_source == "Enter consumption manually":
+        consumption = st.number_input(
+            "Fuel consumption (L/100 km)", min_value=0.01, value=6.5, step=0.1, format="%.2f",
+        )
+        pump_fuel = st.radio(
+            "Fuel type", list(PUMP_FUELS), index=None, horizontal=True,
+            format_func=lambda fuel: PUMP_FUELS[fuel][0], key="manual_fuel",
+        )
+        if st.button("Continue", type="primary", disabled=pump_fuel is None):
+            st.session_state["vehicle"] = {
+                "consumption_l_per_100_km": consumption,
+                "pump_fuel": pump_fuel,
+            }
+            st.rerun()
+        st.stop()
+
     st.write("Choose your vehicle to look up its combined fuel consumption.")
     try:
         vehicles = load_vehicles(Path(__file__).resolve().parent)
@@ -295,6 +314,33 @@ def find_stations(session, centres, radius, fuel, key):
     return list(stations.values()), failed
 
 
+def demo_stations(start, line, radius, fuel):
+    """Create repeatable sample stops without requesting live station data."""
+    if line:
+        length = sum(air_km(a, b) for a, b in zip(line, line[1:]))
+        if length <= 0:
+            return []
+        points = list(route_search_points(line, length / 6))[1:6]
+    else:
+        latitude, longitude = start
+        # Space points around the origin with a margin inside the search radius.
+        offset = min(radius * 0.65, 3) / 6371
+        points = [
+            (latitude + degrees(offset * cos(angle)),
+             longitude + degrees(offset * sin(angle) / cos(radians(latitude))))
+            for angle in (index * 2 * pi / 5 for index in range(5))
+        ]
+
+    base_price = {"e5": 1.70, "e10": 1.64, "diesel": 1.58}[fuel]
+    return [
+        {"id": f"demo-{index}", "name": f"Demo stop {index}",
+         "lat": lat, "lng": lng, "price": round(base_price + extra, 3)}
+        for index, ((lat, lng), extra) in enumerate(
+            zip(points, (0.019, 0.059, 0.009, 0.039, 0.029)), 1
+        )
+    ]
+
+
 # Requirement 5 — Estimate station prices at arrival using THE_MODEL.
 # The seven-month export has a separate price-change tree for each fuel and ETA.
 @st.cache_resource
@@ -426,7 +472,7 @@ function initMap() {
 
     [
       stop.address,
-      "Live price: €" + stop.live.toFixed(3) + "/L",
+      data.price_label + ": €" + stop.live.toFixed(3) + "/L",
       stop.estimate === null ? "" : "Estimated at arrival: €" + stop.estimate.toFixed(3) + "/L",
       "Drive to station: " + Math.round(stop.eta) + " min",
       data.distance_label + ": " + stop.distance.toFixed(1) + " km",
@@ -449,13 +495,14 @@ initMap();
 </html>"""
 
 
-def draw_map(start, end, line, stops, distance_label):
+def draw_map(start, end, line, stops, distance_label, price_label):
     def map_point(point):
         return {"lat": point[0], "lng": point[1]}
 
     payload = {
         "start": map_point(start), "end": map_point(end) if end else None,
         "line": [map_point(point) for point in line], "distance_label": distance_label,
+        "price_label": price_label,
         "stops": [dict(stop, point=map_point(stop["point"])) for stop in stops],
     }
     # Escape less-than signs before embedding JSON in the script element.
@@ -477,15 +524,17 @@ def main():
         "Find the lowest total refuelling cost near a German address or along a route, "
         "including the fuel you spend driving to the station."
     )
+    demo = st.radio("Price mode", ["Live", "Demo"], horizontal=True) == "Demo"
+    price_label = "Demo price" if demo else "Live price"
+    if demo:
+        st.info("Demo mode uses fictional stops and prices. Driving distances and times come from openrouteservice.")
     vehicle = require_vehicle()
     consumption = float(vehicle["consumption_l_per_100_km"])
     fuel = vehicle["pump_fuel"]
     fuel_label = PUMP_FUELS[fuel][0]
-    st.caption(
-        f"{vehicle['make_model']} · {vehicle['model_year']} · "
-        f"{consumption:g} L/100 km · {fuel_label}"
-    )
-    if st.button("Change vehicle"):
+    vehicle_label = f"{vehicle['make_model']} · {vehicle['model_year']}" if "make_model" in vehicle else "Manual entry"
+    st.caption(f"{vehicle_label} · {consumption:g} L/100 km · {fuel_label}")
+    if st.button("Change vehicle or consumption"):
         st.session_state.pop("vehicle", None)
         st.rerun()
 
@@ -496,14 +545,18 @@ def main():
         address = first.text_input("Start address or city" if planned else "Address or city")
         destination = second.text_input("Destination address or city") if planned else ""
         litres = second.number_input("Litres to buy", min_value=1.0, value=40.0, step=1.0)
-        radius = first.number_input(
-            "Search radius around route points (km)" if planned else "Search radius (km)",
-            min_value=2, max_value=25, value=8,
-        )
-        limit = second.selectbox(
-            "Stations to check", [25, 15, 35, "All found stations"],
-            help="Lower live prices are checked first with a limit. Checking all may hit the free routing quota.",
-        )
+        radius = 8
+        if not (demo and planned):
+            radius = first.number_input(
+                "Search radius around route points (km)" if planned else "Search radius (km)",
+                min_value=2, max_value=25, value=8,
+            )
+        limit = "All found stations"
+        if not demo:
+            limit = second.selectbox(
+                "Stations to check", [25, 15, 35, "All found stations"],
+                help="Lower live prices are checked first with a limit. Checking all may hit the free routing quota.",
+            )
         submitted = st.form_submit_button("Find the cheapest stops", type="primary")
 
     if not submitted:
@@ -512,11 +565,12 @@ def main():
         st.warning("Enter a start and destination." if planned else "Enter an address or city.")
         return
 
+    required_keys = ("ORS_API_KEY",) if demo else ("ORS_API_KEY", "TANKERKOENIG_API_KEY")
     try:
         routes_key = st.secrets["ORS_API_KEY"]
-        tanker_key = st.secrets["TANKERKOENIG_API_KEY"]
+        tanker_key = None if demo else st.secrets["TANKERKOENIG_API_KEY"]
     except (KeyError, FileNotFoundError):
-        st.error("Add ORS_API_KEY and TANKERKOENIG_API_KEY to Streamlit Secrets.")
+        st.error(f"Required Streamlit Secrets for this mode: {', '.join(required_keys)}.")
         return
 
     try:
@@ -540,19 +594,23 @@ def main():
                     if len(line) < 2:
                         raise SearchError("The routing service returned no route line for the station search.")
 
-                centres = list(route_search_points(line, radius * 1.5)) if planned else [start]
-                stations, failed_searches = find_stations(session, centres, radius, fuel, tanker_key)
+                if demo:
+                    stations, failed_searches = demo_stations(start, line, radius, fuel), 0
+                else:
+                    centres = list(route_search_points(line, radius * 1.5)) if planned else [start]
+                    stations, failed_searches = find_stations(session, centres, radius, fuel, tanker_key)
                 if not stations:
-                    st.info("No stations with a reported price were found. Try a wider search radius.")
+                    st.info("No demo stops could be placed on this route." if demo else
+                            "No stations with a reported price were found. Try a wider search radius.")
                     return
 
-                # Use one live reference price for driving cost across all candidates.
+                # Use one reference price for driving cost across the whole search.
                 reference_price = median(station["price"] for station in stations)
                 stations.sort(key=lambda station: (station["price"], station["id"]))
                 candidates = stations[:limit] if isinstance(limit, int) else stations
                 departure = datetime.now(ZoneInfo("Europe/Berlin"))
-                stops, failed_routes, first_route_error = [], 0, None
-                progress = st.progress(0, text=f"Checking 0 of {len(candidates)} stations")
+                stops, first_route_error = [], None
+                progress = st.progress(0, text=f"Checking 0 of {len(candidates)} stops")
 
                 for index, station in enumerate(candidates, 1):
                     try:
@@ -562,18 +620,14 @@ def main():
                         )
                         if stop is not None:
                             stops.append(stop)
-                        else:
-                            failed_routes += 1
                     except SearchError as error:
-                        failed_routes += 1
                         first_route_error = first_route_error or error
                         if "HTTP 401" in str(error) or "HTTP 403" in str(error):
                             raise
                         if "HTTP 429" in str(error):
-                            failed_routes += len(candidates) - index
                             break
                     progress.progress(index / len(candidates),
-                                      text=f"Checking {index} of {len(candidates)} stations")
+                                      text=f"Checking {index} of {len(candidates)} stops")
 
                 progress.empty()
                 if not stops and first_route_error:
@@ -590,24 +644,29 @@ def main():
     distance_label = "Extra driving distance" if planned else "Driving distance to station"
     st.subheader("Cheapest stops checked")
     st.caption(f"{start_label} → {end_label}" if planned else start_label)
+    stop_count = (
+        f"{len(stops)} of {len(stations)} fictional stops shown."
+        if demo else f"{len(stops)} of {len(stations)} stations found with a {fuel_label} price are shown."
+    )
     st.caption(
-        f"{len(candidates) - failed_routes} of {len(stations)} stations with a reported {fuel_label} price checked. "
+        f"{stop_count} "
         f"Driving fuel cost uses a shared reference price of €{reference_price:.3f}/L."
     )
+    failed_routes = len(candidates) - len(stops)
     if failed_searches or failed_routes:
         st.warning(
             f"Results are partial. {failed_searches} price search areas and "
-            f"{failed_routes} station routes could not be included."
+            f"{failed_routes} stop routes could not be included."
         )
 
     # Requirement 3 — Share one ranking between the clickable map pins and table.
-    draw_map(start, end if planned else None, line, stops, distance_label)
+    draw_map(start, end if planned else None, line, stops, distance_label, price_label)
     table = []
     for rank, stop in enumerate(stops, 1):
         estimate = stop["estimate"]
         row = {
             "Rank": rank, "Station": stop["name"], "Street": stop["address"],
-            "Live €/L": f"{stop['live']:.3f}",
+            "Demo €/L" if demo else "Live €/L": f"{stop['live']:.3f}",
             "Estimated at arrival €/L": "—" if estimate is None else f"{estimate:.3f}",
             "Drive to station": f"{stop['eta']:.0f} min",
             distance_label: f"{stop['distance']:.1f} km",
@@ -623,9 +682,14 @@ def main():
         "Totals include the fuel you buy and estimated fuel for the detour or round trip. "
         "The ranking uses the arrival estimate when available. Driving times exclude live traffic."
     )
-    st.markdown("[Price data: Tankerkönig](https://www.tankerkoenig.de/) · Routes: [openrouteservice](https://openrouteservice.org/)")
+    routes_credit = "[Routes: openrouteservice](https://openrouteservice.org/)"
+    if demo:
+        st.markdown(f"Fictional stops and sample prices · {routes_credit}")
+    else:
+        st.markdown(f"[Price data: Tankerkönig](https://www.tankerkoenig.de/) · {routes_credit}")
 
 
 if __name__ == "__main__":
     main()
+
 
