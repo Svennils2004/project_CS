@@ -2,8 +2,9 @@
 
 The planner uses either a database rating or a manually entered consumption
 in L/100 km. Live searches find stations and prices through Tankerkönig.
-Demo searches place fictional stops near the start or along the route and
-assign sample prices. Both modes use openrouteservice for driving distances.
+Demo searches spread fictional stops within the chosen radius of the start
+or sampled route points and assign sample prices. Both modes use
+openrouteservice for driving distances.
 
 For arrivals from 45 minutes through 24 hours, THE_MODEL estimates the price
 change from the starting price. It selects a tree for the chosen fuel and
@@ -31,7 +32,7 @@ import csv
 import json
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from math import asin, cos, degrees, isfinite, pi, radians, sin, sqrt
+from math import asin, atan2, cos, degrees, isfinite, radians, sin, sqrt
 from pathlib import Path
 from statistics import median
 from zoneinfo import ZoneInfo
@@ -315,30 +316,40 @@ def find_stations(session, centres, radius, fuel, key):
 
 
 def demo_stations(start, line, radius, fuel):
-    """Create repeatable sample stops without requesting live station data."""
+    """Place 12 fictional stops at varying bearings and distances within the radius."""
     if line:
         length = sum(air_km(a, b) for a, b in zip(line, line[1:]))
         if length <= 0:
             return []
-        points = list(route_search_points(line, length / 6))[1:6]
+        # Place two stops around each of six points along the driving route.
+        route_points = list(route_search_points(line, length / 7))[1:7]
+        centres = [point for point in route_points for _ in range(2)]
     else:
-        latitude, longitude = start
-        # Space points around the origin with a margin inside the search radius.
-        offset = min(radius * 0.65, 3) / 6371
-        points = [
-            (latitude + degrees(offset * cos(angle)),
-             longitude + degrees(offset * sin(angle) / cos(radians(latitude))))
-            for angle in (index * 2 * pi / 5 for index in range(5))
-        ]
+        centres = [start] * 12
 
     base_price = {"e5": 1.70, "e10": 1.64, "diesel": 1.58}[fuel]
-    return [
-        {"id": f"demo-{index}", "name": f"Demo stop {index}",
-         "lat": lat, "lng": lng, "price": round(base_price + extra, 3)}
-        for index, ((lat, lng), extra) in enumerate(
-            zip(points, (0.019, 0.059, 0.009, 0.039, 0.029)), 1
+    price_offsets = (0.019, 0.059, 0.009, 0.039, 0.029, 0.049,
+                     0.069, 0.014, 0.079, 0.034, 0.024, 0.054)
+    radius_fractions = (0.22, 0.68, 0.40, 0.88, 0.56, 0.76)
+    stations = []
+    for index, (latitude, longitude) in enumerate(centres):
+        lat = radians(latitude)
+        bearing = radians(index * 137.5)
+        # Convert the chosen distance and bearing to a point on the globe.
+        angular_distance = radius * radius_fractions[index % len(radius_fractions)] / 6371
+        new_lat = asin(
+            sin(lat) * cos(angular_distance) + cos(lat) * sin(angular_distance) * cos(bearing)
         )
-    ]
+        longitude_delta = atan2(
+            sin(bearing) * sin(angular_distance) * cos(lat),
+            cos(angular_distance) - sin(lat) * sin(new_lat),
+        )
+        stations.append({
+            "id": f"demo-{index + 1}", "name": f"Demo stop {index + 1}",
+            "lat": degrees(new_lat), "lng": (longitude + degrees(longitude_delta) + 180) % 360 - 180,
+            "price": round(base_price + price_offsets[index], 3),
+        })
+    return stations
 
 
 # Requirement 5 — Estimate station prices at arrival using THE_MODEL.
@@ -545,12 +556,10 @@ def main():
         address = first.text_input("Start address or city" if planned else "Address or city")
         destination = second.text_input("Destination address or city") if planned else ""
         litres = second.number_input("Litres to buy", min_value=1.0, value=40.0, step=1.0)
-        radius = 8
-        if not (demo and planned):
-            radius = first.number_input(
-                "Search radius around route points (km)" if planned else "Search radius (km)",
-                min_value=2, max_value=25, value=8,
-            )
+        radius = first.number_input(
+            "Search radius around route points (km)" if planned else "Search radius (km)",
+            min_value=2, max_value=25, value=8,
+        )
         limit = "All found stations"
         if not demo:
             limit = second.selectbox(
