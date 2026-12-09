@@ -1,26 +1,30 @@
-"""Tank stop planner — HSG Fundamentals and Methods of Computer Science.
+"""Compare the total cost of refuelling stops in Germany.
 
-Source-code attribution for the entire file (requirements 6 and 7).
-OpenAI, ChatGPT, 7 December 2026, https://chatgpt.com/.
-This file incorporates ChatGPT-generated Python, HTML, CSS and JavaScript
-from the group's planner development conversation. ChatGPT combined the
-existing ORS planner and vehicle setup, revised fuel selection and added
-rubric comments in this version.
+The planner looks up the selected vehicle's combined fuel consumption and
+uses one fuel grade throughout the search. It finds stations near a location
+or along a planned route and gets current prices from Tankerkönig.
 
-Quoted request excerpt for this revision:
-"take away the search window for fuel type before the multiple choice kind
-of thing we implemented for fuel type because it's useless to have both of
-them."
+For arrivals from 45 minutes through 24 hours, THE_MODEL estimates the price
+change from the live price. It selects a tree for the chosen fuel and rounds
+the ETA down to a 15-minute interval for that lookup. The live price is used
+when an arrival estimate is unavailable.
 
-Data and external software:
-- Natural Resources Canada, Fuel Consumption Ratings (vehicle data):
+The total combines the cost of the requested fuel with the estimated fuel
+used on the round trip or detour. The map and table rank checked stops by
+that total.
+
+Data and software sources:
+- Natural Resources Canada, Fuel Consumption Ratings:
   https://open.canada.ca/data/en/dataset/98f1a129-f628-4ce4-b24d-6f16bf24dd64
-- Tankerkönig (historical prices for training and live prices for the app):
-  https://www.tankerkoenig.de/
-- openrouteservice and Pelias (routes and address lookup):
+- Tankerkönig, live and historical fuel prices: https://www.tankerkoenig.de/
+- openrouteservice and Pelias, routing and geocoding:
   https://openrouteservice.org/ and https://pelias.io/
-- Leaflet 1.9.4 and OpenStreetMap contributors (map library and basemap):
+- Leaflet and OpenStreetMap contributors, map rendering and basemap:
   https://leafletjs.com/ and https://www.openstreetmap.org/copyright
+
+AI attribution: Portions of this file like the interactive map, the combination of
+different functions. translation into streamlit and technically demanding parts were created with the help of AI.
+(Python, HTML, CSS and JavaScript), December 2026
 """
 
 import csv
@@ -142,7 +146,7 @@ def require_vehicle() -> dict:
         "Fuel type", fuel_options, index=None, horizontal=True,
         format_func=lambda fuel: PUMP_FUELS[fuel][0],
         key=f"vehicle_fuel:{requested_model}:{model_year}",
-        help="Check your owner's manual for the required octane and E10 compatibility. The ratings CSV cannot confirm either.",
+        help="Check your owner’s manual for the required octane and E10 compatibility. The ratings CSV cannot confirm either.",
     )
     if pump_fuel is None:
         st.stop()
@@ -291,11 +295,11 @@ def find_stations(session, centres, radius, fuel, key):
     return list(stations.values()), failed
 
 
-# Requirement 5 — Use THE_MODEL, trained in the group's notebook.
+# Requirement 5 — Estimate station prices at arrival using THE_MODEL.
 # The seven-month export has a separate price-change tree for each fuel and ETA.
 @st.cache_resource
 def load_the_model():
-    # Load the team-trained export once per process. Only use the group’s own artifact.
+    # Cache the fitted trees so subsequent searches reuse the same model.
     return joblib.load(MODEL_FILE)
 
 
@@ -465,11 +469,10 @@ def draw_map(start, end, line, stops, distance_label):
         iframe_html(html, height=510)
 
 
-# Requirements 1 and 4 — Explain the use case and run searches on demand.
+# Requirements 1 and 4 — Present the refuelling comparison and accept search inputs.
 def main():
     st.set_page_config(page_title="Tank stop planner", layout="wide")
     st.title("Tank stop planner")
-    # Requirement 1 — State the driver's decision before asking for input.
     st.write(
         "Find the lowest total refuelling cost near a German address or along a route, "
         "including the fuel you spend driving to the station."
@@ -585,7 +588,7 @@ def main():
 
     stops = sorted(stops, key=lambda stop: (stop["total"], stop["distance"], stop["id"]))
     distance_label = "Extra driving distance" if planned else "Driving distance to station"
-    st.subheader(f"Cheapest {len(stops)} stops checked")
+    st.subheader("Cheapest stops checked")
     st.caption(f"{start_label} → {end_label}" if planned else start_label)
     st.caption(
         f"{len(candidates) - failed_routes} of {len(stations)} stations with a reported {fuel_label} price checked. "
@@ -625,3 +628,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
