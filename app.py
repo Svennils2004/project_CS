@@ -24,8 +24,10 @@ Data and software sources:
 - Leaflet and OpenStreetMap contributors, map rendering and basemap:
   https://leafletjs.com/ and https://www.openstreetmap.org/copyright
 
-AI attribution: Portions of this file were generated with OpenAI ChatGPT
-(Python, HTML, CSS and JavaScript), December 2026, https://chatgpt.com/.
+AI attribution: ChatGPT (OpenAI, ChatGPT Plus) supported several stages of this project, 
+including clarifying technical concepts, programming and language editing. Every AI-Inclussion
+was always in accordance with the HSG AI-guidelines. All AI -generated content was critically
+reviewed by us before adapting it ourselves. 
 """
 
 import csv
