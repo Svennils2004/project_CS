@@ -46,8 +46,7 @@ import requests
 import streamlit as st
 
 
-# Requirement 4 — Vehicle and fuel selection.
-# Load consumption ratings and let the driver confirm one fuel grade.
+# Vehicle and fuel selection. Load consumption ratings and let the driver confirm one fuel grade.
 DATA_FILES = (
     "my1995-2014-fuel-consumption-ratings-5-cycle.csv",
     "my2015-2024-fuel-consumption-ratings.csv",
@@ -199,7 +198,7 @@ def require_vehicle() -> dict:
     st.stop()
 
 
-# Requirement 2 — Geocoding, driving directions and live station prices.
+# Geocoding, driving directions and live station prices.
 ROUTES_URL = "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson"
 PRICES_URL = "https://creativecommons.tankerkoenig.de/json/list.php"
 GEOCODING_URL = "https://api.heigit.org/pelias/v1/search"
@@ -356,8 +355,7 @@ def demo_stations(start, line, radius, fuel):
     return stations
 
 
-# Requirement 5 — Estimate station prices at arrival using THE_MODEL.
-# The seven-month export has a separate price-change tree for each fuel and ETA.
+# Estimate station prices at arrival using THE_MODEL. The seven-month export has a separate price-change tree for each fuel and ETA.
 @st.cache_resource
 def load_the_model():
     # Cache the fitted trees so subsequent searches reuse the same model.
@@ -414,7 +412,7 @@ def compare_stop(session, station, start, end, direct, key, fuel, departure,
     }
 
 
-# Requirement 3 — Visualize ranked stations and route geometry.
+# Visualize ranked stations and route geometry.
 MAP_HTML = """<!doctype html>
 <html lang="en">
 <head>
@@ -531,7 +529,7 @@ def draw_map(start, end, line, stops, distance_label, price_label):
         iframe_html(html, height=510)
 
 
-# Requirements 1 and 4 — Present the refuelling comparison and accept search inputs.
+# Present the refuelling comparison and accept search inputs.
 def main():
     st.set_page_config(page_title="Tank stop planner", layout="wide")
     st.title("Tank stop planner")
@@ -553,7 +551,7 @@ def main():
         st.session_state.pop("vehicle", None)
         st.rerun()
 
-    # Requirement 4 — The search mode determines the required inputs and distance metric.
+    # The search mode determines the required inputs and distance metric.
     planned = st.radio("Search type", ["Near a location", "Along a route"], horizontal=True) == "Along a route"
     with st.form("station_search"):
         first, second = st.columns(2)
@@ -592,7 +590,7 @@ def main():
         st.error(f"Could not load THE_MODEL.joblib ({type(error).__name__}). Check the file and model dependencies.")
         return
 
-    # Requirement 2 — Query geocoding, directions and prices after form submission.
+    # Query geocoding, directions and prices after form submission.
     with requests.Session() as session:
         try:
             with st.spinner("Finding stations and calculating routes…"):
@@ -672,7 +670,7 @@ def main():
             f"{failed_routes} stop routes could not be included."
         )
 
-    # Requirement 3 — Share one ranking between the clickable map pins and table.
+    # Share one ranking between the clickable map pins and table.
     draw_map(start, end if planned else None, line, stops, distance_label, price_label)
     table = []
     for rank, stop in enumerate(stops, 1):
