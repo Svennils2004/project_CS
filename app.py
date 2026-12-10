@@ -26,7 +26,7 @@ Data and software sources:
 
 AI attribution: ChatGPT (OpenAI, ChatGPT Plus) supported several stages of this project, 
 including clarifying technical concepts, programming and language editing. We used OpenAI ChatGPT 
-to generate and revise parts of the application’s code and combine them into app.py. Every AI-Inclussion
+to generate and revise parts of the application's code and combine them into app.py. Every AI-Inclussion
 was always in accordance with the HSG AI-guidelines. All AI -generated content was critically
 reviewed by us before adapting it ourselves. 
 """
