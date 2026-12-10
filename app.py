@@ -25,7 +25,8 @@ Data and software sources:
   https://leafletjs.com/ and https://www.openstreetmap.org/copyright
 
 AI attribution: ChatGPT (OpenAI, ChatGPT Plus) supported several stages of this project, 
-including clarifying technical concepts, programming and language editing. Every AI-Inclussion
+including clarifying technical concepts, programming and language editing. We used OpenAI ChatGPT 
+to generate and revise parts of the application’s code and combine them into app.py. Every AI-Inclussion
 was always in accordance with the HSG AI-guidelines. All AI -generated content was critically
 reviewed by us before adapting it ourselves. 
 """
